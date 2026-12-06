@@ -1,6 +1,6 @@
 # Mini #19 — Python pandas GroupBy, Pivot & Aggregation Pack
 
-**Status:** built and verified locally — publish pending
+**Status:** published and verified
 (https://github.com/mhkh-stock/mini19-python-pandas-groupby-pivot).
 
 **SAMPLE / DEMO data only.** Fictional store, fictional orders,
@@ -41,7 +41,7 @@ parts only look busy?"
 | `data/README.md` | Data dictionary + how the story was weighted |
 | `src/generate_data.py` | Regenerates the SAMPLE CSV (seed 19, deterministic) |
 | `src/analyze.py` | The 10 pandas techniques + summary.json + findings.md |
-| `src/checks.py` | Checks as code — 341 checks, all passing |
+| `src/checks.py` | Checks as code — 365 checks, all passing |
 | `requirements.txt` | pandas only (`pandas>=2.0,<3`) |
 
 ## Key numbers (real numbers, recomputed from the CSV)
@@ -61,7 +61,7 @@ parts only look busy?"
 | COD | 481 lines (48.1%), PKR 19,911,443 |
 | Pareto: top 4 of 20 products | 58.13% of all revenue |
 | Biggest single product | Infinix Note 40 — PKR 6,551,832 (16.41%) |
-| Checks | 341 passing (`python3 src/checks.py`) |
+| Checks | 365 passing (`python3 src/checks.py`) |
 
 ## The 10 techniques
 
@@ -108,7 +108,7 @@ parts only look busy?"
 | Top city | Lahore, 37.66% |
 | Peak month | 2026-05, PKR 9,883,200 |
 | Pareto (top 4 products) | 58.13% |
-| Checks | 341 passing (`python3 src/checks.py`) |
+| Checks | 365 passing (`python3 src/checks.py`) |
 
 Verification: `python3 src/checks.py` — every headline number is
 recomputed from the raw CSV with the standard library only (no
@@ -155,4 +155,4 @@ determinism (see `src/checks.py`).
 
 ## Published
 
-Publish pending: https://github.com/mhkh-stock/mini19-python-pandas-groupby-pivot
+Published: https://github.com/mhkh-stock/mini19-python-pandas-groupby-pivot

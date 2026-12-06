@@ -72,6 +72,15 @@ def main():
     for p in needed:
         check(f"exists {p.name}", p.is_file(), "missing file")
 
+    # Clean FAIL, not a traceback, when a required file is missing:
+    # everything below opens the raw CSV and summary.json.
+    if FAILED:
+        print(f"{PASSED} checks passed, {len(FAILED)} failed")
+        print("FAILURES:")
+        for f in FAILED:
+            print(" -", f)
+        sys.exit(1)
+
     # ---------- raw file: shape and hygiene ----------
     with open(RAW, newline="") as f:
         header = next(csv.reader(f))
@@ -190,6 +199,14 @@ def main():
           == sum(int(r["quantity"]) for r in rows))
     check("summary distinct_products",
           summary["distinct_products"] == len(by_product))
+    # data/README.md story numbers (computed, not copied)
+    check("data README: Laptops 54 lines",
+          lines_cat["Laptops"] == 54, f"got {lines_cat['Laptops']}")
+    check("data README: May 247 lines",
+          lines_month["2026-05"] == 247,
+          f"got {lines_month['2026-05']}")
+    check("data README: Mobiles 365 lines",
+          lines_cat["Mobiles"] == 365, f"got {lines_cat['Mobiles']}")
 
     # ---------- t01: category summary ----------
     t01 = read_csv(OUT / "t01_category_summary.csv")
@@ -370,6 +387,28 @@ def main():
     # ---------- findings.md + README.md carry the real numbers ------
     findings = (OUT / "findings.md").read_text()
     readme = (ROOT / "README.md").read_text()
+    # best month-on-month growth, recomputed from the raw file
+    months_sorted = sorted(by_month)
+    best_mom = max(
+        (by_month[m] - by_month[prev]) / by_month[prev] * 100
+        for m, prev in zip(months_sorted[1:], months_sorted))
+    daraz_aov = (sum(int(r["line_total"]) for r in daraz_rows)
+                 / len(daraz_rows))
+    website_aov = (sum(int(r["line_total"]) for r in web_rows)
+                   / len(web_rows))
+    total_units = sum(int(r["quantity"]) for r in rows)
+    # every headline number in the README table, pinned by value
+    headline_pins = [
+        ("Laptops revenue", f"{by_cat['Laptops']:,}"),
+        ("Website revenue", f"{by_channel['Website']:,}"),
+        ("Lahore revenue", f"{by_city['Lahore']:,}"),
+        ("peak month revenue", f"{by_month[peak_month]:,}"),
+        ("COD revenue", f"{by_payment['COD']:,}"),
+        ("top product revenue", f"{sorted_products[0][1]:,}"),
+        ("Daraz AOV", f"{daraz_aov:,.2f}"),
+        ("Website AOV", f"{website_aov:,.2f}"),
+        ("best MoM growth", f"{best_mom:.2f}"),
+    ]
     for label, text in [("findings", findings), ("README", readme)]:
         check(f"{label} has grand total",
               f"{grand:,}" in text)
@@ -380,6 +419,12 @@ def main():
               f"{top4_share:.2f}" in text or
               f"{round(top4_share, 1)}" in text)
         check(f"{label} has SAMPLE banner", "SAMPLE" in text)
+        for pin_label, pin_value in headline_pins:
+            check(f"{label} has {pin_label} ({pin_value})",
+                  pin_value in text, f"missing {pin_value}")
+    # total units is stated in the README (not in findings.md)
+    check("README has total units", f"{total_units:,}" in readme,
+          f"missing {total_units:,}")
 
     # ---------- generator determinism ----------
     with tempfile.TemporaryDirectory() as td:
@@ -394,6 +439,17 @@ def main():
             h1 = hashlib.sha256(RAW.read_bytes()).hexdigest()
             h2 = hashlib.sha256(regen.read_bytes()).hexdigest()
             check("generator deterministic (byte-identical)", h1 == h2)
+
+    # ---------- self-count: README's check-count claim must stay true
+    # These two checks are themselves the last checks, so the real
+    # suite size is PASSED + 2 at this point; the README must state it.
+    suite_size = PASSED + 2
+    check("README check count matches suite size",
+          f"{suite_size} checks" in readme,
+          f"README states a different count than {suite_size}")
+    check("README check count (passing) matches suite size",
+          f"{suite_size} passing" in readme,
+          f"README states a different count than {suite_size}")
 
     print(f"{PASSED} checks passed, {len(FAILED)} failed")
     if FAILED:

@@ -88,7 +88,7 @@ def main():
 
     # --- Technique 6: monthly resample + month-on-month growth ------
     monthly = (df.set_index("order_date")
-                 .resample("M")["line_total"]  # "M": pandas < 2.2 alias
+                 .resample("ME")["line_total"]  # "ME": month-end (pandas 2.2+; "M" removed in pandas 3)
                  .agg(["size", "sum"]))
     monthly.columns = ["lines", "revenue_pkr"]
     monthly = monthly.reset_index()
