@@ -440,6 +440,9 @@ def main():
             h2 = hashlib.sha256(regen.read_bytes()).hexdigest()
             check("generator deterministic (byte-identical)", h1 == h2)
 
+    # regression: summary months is derived from the data, not fixed
+    check("summary months == distinct months in raw data",
+          summary["months"] == len({r["order_date"][:7] for r in rows}))
     # ---------- self-count: README's check-count claim must stay true
     # These two checks are themselves the last checks, so the real
     # suite size is PASSED + 2 at this point; the README must state it.

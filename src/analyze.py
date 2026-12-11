@@ -25,6 +25,10 @@ def money(x):
 
 def main():
     df = pd.read_csv(RAW, parse_dates=["order_date"])
+    if len(df) < 2 or df["order_date"].isna().all():
+        raise ValueError(
+            "orders_SAMPLE.csv needs at least 2 dated order lines; "
+            f"got {len(df)} row(s)")
     df["month"] = df["order_date"].dt.strftime("%Y-%m")
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -160,7 +164,9 @@ def main():
                    .sort_values(ascending=False))
     top_city = t08.iloc[0]
     peak_month = monthly.loc[monthly["revenue_pkr"].idxmax()]
-    cod = t09[t09["payment_method"] == "COD"].iloc[0]
+    cod_rows = t09[t09["payment_method"] == "COD"]
+    cod = (cod_rows.iloc[0] if len(cod_rows) else
+           pd.Series({"lines": 0, "total_share_pct": 0.0, "total_pkr": 0}))
     daraz = df[df["channel"] == "Daraz"]
     website = df[df["channel"] == "Website"]
     pareto_top20_share = round(
@@ -196,13 +202,15 @@ def main():
         "cod_revenue_share_pct": float(cod["total_share_pct"]),
         "cod_revenue_pkr": money(cod["total_pkr"]),
         "daraz_lines": int(len(daraz)),
-        "daraz_aov_pkr": round(daraz["line_total"].mean(), ROUND),
-        "website_aov_pkr": round(website["line_total"].mean(), ROUND),
+        "daraz_aov_pkr": (round(daraz["line_total"].mean(), ROUND)
+                          if len(daraz) else 0),
+        "website_aov_pkr": (round(website["line_total"].mean(), ROUND)
+                            if len(website) else 0),
         "pareto_top_20pct_products": top20_n,
         "pareto_top_20pct_share_pct": pareto_top20_share,
         "best_mom_growth_month": best_mom["month"],
         "best_mom_growth_pct": float(best_mom["revenue_mom_growth_pct"]),
-        "months": 6,
+        "months": int(df["month"].nunique()),
         "categories": int(df["category"].nunique()),
         "channels": int(df["channel"].nunique()),
         "cities": int(df["city"].nunique()),
@@ -220,7 +228,14 @@ def main():
     for cat in cat_order:
         peak_row = t03.loc[t03[cat].idxmax()]
         pivot_peak[cat] = (peak_row["month"], money(peak_row[cat]))
-    may_peaks = [c for c, (m, _) in pivot_peak.items() if m == "2026-05"]
+    peak_m = summary["peak_month"]
+    import calendar
+    peak_m_name = calendar.month_name[int(peak_m[5:7])]
+    may_peaks = [c for c, (m, _) in pivot_peak.items() if m == peak_m]
+    other_peaks = [(c, m) for c, (m, _) in pivot_peak.items()
+                   if m != peak_m]
+    second_cat = t01.iloc[1] if len(t01) > 1 else t01.iloc[0]
+    last_cat = t01.iloc[-1]
 
     # highest / lowest average line value by payment method (technique 9)
     pay_mean = t09.set_index("payment_method")["mean_pkr"]
@@ -247,11 +262,11 @@ and re-checked independently by `src/checks.py`.
 - **{summary["top_category"]} dominate revenue**:
   {pkr(summary["top_category_revenue_pkr"])}
   ({summary["top_category_share_pct"]}% of all revenue) from
-  {int(top_cat["lines"]):,} lines. Laptops are second at
-  {pkr(money(t01[t01["category"] == "Laptops"]["revenue_pkr"].iloc[0]))}
-  ({float(t01[t01["category"] == "Laptops"]["revenue_share_pct"].iloc[0])}%)
+  {int(top_cat["lines"]):,} lines. {second_cat["category"]} are second at
+  {pkr(money(second_cat["revenue_pkr"]))}
+  ({float(second_cat["revenue_share_pct"])}%)
   — the two big-ticket categories together are
-  {round(float(top_cat["revenue_share_pct"]) + float(t01[t01["category"] == "Laptops"]["revenue_share_pct"].iloc[0]), 1)}%
+  {round(float(top_cat["revenue_share_pct"]) + float(second_cat["revenue_share_pct"]), 1)}%
   of revenue.
 - **{summary["top_channel"]} is the biggest channel**:
   {pkr(summary["top_channel_revenue_pkr"])}
@@ -268,21 +283,19 @@ and re-checked independently by `src/checks.py`.
 
 ## What the 10 techniques show
 
-1. **Category summary (t01).** Mobiles lead on lines
-   ({int(top_cat["lines"]):,}) and revenue; Accessories are the
-   opposite — {int(t01[t01["category"] == "Accessories"]["lines"].iloc[0]):,}
+1. **Category summary (t01).** {summary["top_category"]} lead on lines
+   ({int(top_cat["lines"]):,}) and revenue; {last_cat["category"]} are the
+   opposite — {int(last_cat["lines"]):,}
    lines but only
-   {pkr(money(t01[t01["category"] == "Accessories"]["revenue_pkr"].iloc[0]))}
-   ({float(t01[t01["category"] == "Accessories"]["revenue_share_pct"].iloc[0])}%).
+   {pkr(money(last_cat["revenue_pkr"]))}
+   ({float(last_cat["revenue_share_pct"])}%).
    Cheap, frequent, small.
 2. **Category x channel (t02).** The Website sells the expensive
    mix — Mobiles and Laptops dominate its revenue — while Daraz
    lives on Accessories and Audio.
-3. **Pivot month x category (t03).** {len(may_peaks)} of the 6
-   categories peak in May ({", ".join(may_peaks)}); Wearables peak
-   in {pivot_peak["Wearables"][0]} and Audio in
-   {pivot_peak["Audio"][0]} instead. Mobiles in May alone are
-   {pkr(money(t03[t03["month"] == "2026-05"]["Mobiles"].iloc[0]))}.
+3. **Pivot month x category (t03).** {len(may_peaks)} of the {len(pivot_peak)}
+   categories peak in {peak_m_name} ({", ".join(may_peaks)}); {"; ".join(f"{c} peak in {m}" for c, m in other_peaks)} instead. {summary["top_category"]} in {peak_m_name} alone are
+   {pkr(money(t03[t03["month"] == peak_m][summary["top_category"]].iloc[0]))}.
 4. **Crosstab channel x payment (t04).** COD is the top payment
    method on every channel, not just overall — even on the Website.
 5. **Transform shares (t05).** One line is never more than
@@ -293,10 +306,10 @@ and re-checked independently by `src/checks.py`.
    (the biggest month-on-month move), then falls back in June —
    the May spike is seasonal, not a new level.
 7. **Top-3 products per category (t07).** The top product in
-   Mobiles is {t07[(t07["category"] == "Mobiles") & (t07["rank_in_category"] == 1)]["product"].iloc[0]}
-   ({pkr(money(t07[(t07["category"] == "Mobiles") & (t07["rank_in_category"] == 1)]["revenue_pkr"].iloc[0]))});
-   in Laptops it is {t07[(t07["category"] == "Laptops") & (t07["rank_in_category"] == 1)]["product"].iloc[0]}
-   ({pkr(money(t07[(t07["category"] == "Laptops") & (t07["rank_in_category"] == 1)]["revenue_pkr"].iloc[0]))}).
+   {summary["top_category"]} is {t07[(t07["category"] == summary["top_category"]) & (t07["rank_in_category"] == 1)]["product"].iloc[0]}
+   ({pkr(money(t07[(t07["category"] == summary["top_category"]) & (t07["rank_in_category"] == 1)]["revenue_pkr"].iloc[0]))});
+   in {second_cat["category"]} it is {t07[(t07["category"] == second_cat["category"]) & (t07["rank_in_category"] == 1)]["product"].iloc[0]}
+   ({pkr(money(t07[(t07["category"] == second_cat["category"]) & (t07["rank_in_category"] == 1)]["revenue_pkr"].iloc[0]))}).
 8. **City distinct counts (t08).** {", ".join(full_range_cities)}
    each sell all {n_products} products; only
    {narrow_city["city"]} is narrower
